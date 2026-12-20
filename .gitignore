@@ -1,22 +1,2 @@
-# Python virtual environment & bytecode
-.venv/
-__pycache__/
-*.py[cod]
-*$py.class
-
-# Raw datasets & extracted audio (download separately — see README.md)
-data/
-*.zip
-*.tar.gz
-*.parquet
-*.npz
-*.wav
-*.mp3
-*.flac
-*.ogg
-
-# OS & editor files
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
+# Created by venv; see https://docs.python.org/3/library/venv.html
+*
