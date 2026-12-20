@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Speech Emotion Recognition — Browser JS + ONNX</title>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #10b981;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at top left, #1e293b, #0f172a 55%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 28px 20px;
+  }
+  .container { max-width: 980px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 24px; }
+  header h1 {
+    font-size: 2rem; font-weight: 800; letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  header p { color: var(--muted); margin-top: 6px; font-size: 0.95rem; }
+  .badge {
+    display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 99px;
+    font-size: 0.78rem; font-weight: 600;
+    background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #6ee7b7;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--card-border);
+    border-radius: 16px; padding: 22px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+  }
+  .card h2 { font-size: 1.05rem; margin-bottom: 14px; color: #e2e8f0; }
+  .dropzone {
+    border: 2px dashed #475569; border-radius: 12px; padding: 20px;
+    text-align: center; cursor: pointer; transition: 0.2s;
+    background: rgba(15, 23, 42, 0.5);
+  }
+  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .dropzone input { display: none; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  button {
+    border: none; border-radius: 10px; padding: 10px 16px;
+    font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: 0.15s;
+  }
+  .btn-primary { background: var(--accent); color: #0f172a; flex: 1; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-rec { background: #334155; color: #f8fafc; }
+  .btn-rec.recording { background: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+  .samples-label { margin-top: 14px; font-size: 0.8rem; color: var(--muted); }
+  .sample-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .btn-sample {
+    background: #0f172a; color: #e2e8f0; border: 1px solid #475569;
+    padding: 5px 10px; border-radius: 99px; font-size: 0.78rem; font-weight: 600;
+  }
+  .btn-sample:hover { border-color: var(--accent); color: var(--accent); }
+  .meter-wrap {
+    margin-top: 10px; height: 8px; background: #0f172a; border-radius: 99px;
+    overflow: hidden; display: none; border: 1px solid #334155;
+  }
+  .meter-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444); transition: width 0.08s; }
+  .audio-preview { margin-top: 12px; width: 100%; display: none; }
+  .status { margin-top: 10px; font-size: 0.86rem; color: var(--muted); min-height: 1.2em; }
+  .warn-box {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 0.84rem;
+    background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45);
+    color: #fde68a; display: none;
+  }
+  .result-hero {
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(15, 23, 42, 0.65); border-radius: 12px; padding: 16px 18px;
+    margin-bottom: 14px; border: 1px solid #334155;
+  }
+  .emo-label { font-size: 1.8rem; font-weight: 800; text-transform: capitalize; }
+  .emo-conf { font-size: 1.15rem; font-weight: 700; color: var(--accent-2); }
+  .bar-item { margin-bottom: 9px; }
+  .bar-head { display: flex; justify-content: space-between; font-size: 0.86rem; margin-bottom: 3px; text-transform: capitalize; }
+  .bar-track { height: 9px; background: #0f172a; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.35s ease; }
+  .plot-card { margin-top: 20px; }
+  .canvas-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 780px) { .canvas-grid { grid-template-columns: 1fr; } }
+  .canvas-box h3 { font-size: 0.88rem; color: var(--muted); margin-bottom: 8px; }
+  canvas { width: 100%; height: 180px; border-radius: 10px; background: #0f172a; border: 1px solid #334155; display: block; }
+  .metrics-banner {
+    margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap;
+    font-size: 0.82rem; color: var(--muted); justify-content: center;
+  }
+  .metrics-banner span {
+    background: var(--card); border: 1px solid var(--card-border);
+    padding: 6px 12px; border-radius: 99px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Speech Emotion Recognition</h1>
+    <p>100% Pure JavaScript + WebAssembly (ONNX Runtime Web) &bull; 40 MFCCs + &Delta; + &Delta;&Delta;</p>
+    <div class="badge">Runs completely in your browser &mdash; GitHub Pages ready (no Python server!)</div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Provide Speech Audio</h2>
+      <div class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept=".wav,.mp3,.flac,.ogg,.m4a,.webm,audio/*" />
+        <p style="font-size:1rem;font-weight:600;">Drop an audio file here or click to browse</p>
+        <p style="font-size:0.82rem;color:#94a3b8;margin-top:5px;">WAV / MP3 / OGG / M4A &bull; sliding-window for long files</p>
+      </div>
+      <div class="btn-row">
+        <button class="btn-rec" id="recBtn" type="button">&#9679; Record Mic</button>
+        <button class="btn-primary" id="predictBtn" type="button" disabled>Analyze Emotion</button>
+      </div>
+      <div class="meter-wrap" id="meterWrap"><div class="meter-bar" id="meterBar"></div></div>
+      <audio id="audioPlayer" class="audio-preview" controls></audio>
+      <div class="samples-label">Quick test (unseen studio speakers — click to analyze):</div>
+      <div class="sample-row" id="sampleRow"></div>
+      <div class="status" id="status">Loading AI model (model.onnx)...</div>
+      <div class="warn-box" id="warnBox"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Predicted Emotion</h2>
+      <div class="result-hero">
+        <div>
+          <div style="font-size:0.78rem;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Top Emotion</div>
+          <div class="emo-label" id="topEmotion">&mdash;</div>
+        </div>
+        <div class="emo-conf" id="topConf"></div>
+      </div>
+      <div id="probBars"></div>
+    </div>
+  </div>
+
+  <div class="card plot-card" id="plotCard" style="display:none;">
+    <h2>3. Signal Processing Diagnostics (Browser-Computed)</h2>
+    <div class="canvas-grid">
+      <div class="canvas-box">
+        <h3>Active Speech Waveform (Noise-Adaptive VAD)</h3>
+        <canvas id="waveCanvas" width="460" height="180"></canvas>
+      </div>
+      <div class="canvas-box">
+        <h3>40 CMVN MFCCs (2.5s Window)</h3>
+        <canvas id="mfccCanvas" width="460" height="180"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="metrics-banner" id="metricsBanner"></div>
+</div>
+
+<script type="module">
+import {
+  N_MFCC, TARGET_FRAMES,
+  resampleTo22050Mono, trimSpeechAdaptive, makeWindows, extractV3MfccTensor
+} from './dsp.js';
+
+const COLORS = {
+  neutral: '#64748b', happy: '#f59e0b', sad: '#3b82f6',
+  angry: '#ef4444', fearful: '#8b5cf6', disgust: '#10b981'
+};
+
+let session = null;
+let meta = null;
+let currentBlob = null;
+let isRecording = false;
+let mediaStream = null, audioCtx = null, processor = null, zeroGain = null, pcmChunks = [], recSampleRate = 22050;
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const predictBtn = document.getElementById('predictBtn');
+const recBtn = document.getElementById('recBtn');
+const audioPlayer = document.getElementById('audioPlayer');
+const statusEl = document.getElementById('status');
+const warnBox = document.getElementById('warnBox');
+const meterWrap = document.getElementById('meterWrap');
+const meterBar = document.getElementById('meterBar');
+
+async function init() {
+  try {
+    const metaRes = await fetch('./meta.json');
+    meta = await metaRes.json();
+
+    // Render quick-test buttons
+    const sampleRow = document.getElementById('sampleRow');
+    for (const [emo, relPath] of Object.entries(meta.samples || {})) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-sample';
+      btn.textContent = emo.charAt(0).toUpperCase() + emo.slice(1);
+      btn.onclick = () => runSample(emo, relPath);
+      sampleRow.appendChild(btn);
+    }
+
+    // Render banner metrics
+    const m = meta.metrics || {};
+    if (m.total_speakers) {
+      document.getElementById('metricsBanner').innerHTML = `
+        <span>RAVDESS + CREMA-D + TESS (${m.total_speakers} speakers, ${meta.classes.length} emotions)</span>
+        <span>2D SE-CNN v3 (ONNX ~820 KB)</span>
+        <span>Unseen Test Acc: ${(m.combined_accuracy * 100).toFixed(1)}%</span>
+        <span>RAVDESS Unseen: ${(m.ravdess_unseen_accuracy * 100).toFixed(1)}%</span>`;
+    }
+
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+    session = await ort.InferenceSession.create('./model.onnx');
+    statusEl.textContent = 'Model ready in browser. Upload an audio file, record mic, or click a test sample.';
+  } catch (err) {
+    statusEl.textContent = 'Failed to load ONNX model: ' + err.message;
+  }
+}
+
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault(); dropzone.classList.remove('drag');
+  if (e.dataTransfer.files.length) setAudioFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) setAudioFile(fileInput.files[0]);
+});
+
+function setAudioFile(file) {
+  currentBlob = file;
+  audioPlayer.src = URL.createObjectURL(file);
+  audioPlayer.style.display = 'block';
+  predictBtn.disabled = !session;
+  warnBox.style.display = 'none';
+  statusEl.textContent = `Loaded: ${file.name || 'audio.wav'} (${(file.size / 1024).toFixed(1)} KB)`;
+}
+
+function encodeWAV(samples, sampleRate) {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
+  writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true);
+  writeStr(8, 'WAVE'); writeStr(12, 'fmt '); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  writeStr(36, 'data'); view.setUint32(40, samples.length * 2, true);
+  let off = 44;
+  for (let i = 0; i < samples.length; i++, off += 2) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(off, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+  }
+  return new Blob([view], { type: 'audio/wav' });
+}
+
+recBtn.addEventListener('click', async () => {
+  if (!isRecording) {
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      recSampleRate = audioCtx.sampleRate;
+      const src = audioCtx.createMediaStreamSource(mediaStream);
+      processor = audioCtx.createScriptProcessor(4096, 1, 1);
+      zeroGain = audioCtx.createGain();
+      zeroGain.gain.value = 0;
+      pcmChunks = [];
+      processor.onaudioprocess = e => {
+        const ch = e.inputBuffer.getChannelData(0);
+        pcmChunks.push(new Float32Array(ch));
+        let sum = 0;
+        for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+        meterBar.style.width = Math.min(100, Math.round(Math.sqrt(sum / ch.length) * 350)) + '%';
+      };
+      src.connect(processor);
+      processor.connect(zeroGain);
+      zeroGain.connect(audioCtx.destination);
+      isRecording = true;
+      meterWrap.style.display = 'block';
+      recBtn.classList.add('recording');
+      recBtn.textContent = '■ Stop Recording';
+      statusEl.textContent = 'Recording... speak clearly for 2-4 seconds, then click Stop.';
+    } catch (err) {
+      statusEl.textContent = 'Microphone error: ' + err.message;
+    }
+  } else {
+    isRecording = false;
+    meterWrap.style.display = 'none';
+    meterBar.style.width = '0%';
+    recBtn.classList.remove('recording');
+    recBtn.textContent = '● Record Mic';
+    if (processor) processor.disconnect();
+    if (zeroGain) zeroGain.disconnect();
+    if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+    if (audioCtx) await audioCtx.close();
+    const total = pcmChunks.reduce((a, b) => a + b.length, 0);
+    const merged = new Float32Array(total);
+    let offset = 0;
+    for (const c of pcmChunks) { merged.set(c, offset); offset += c.length; }
+    setAudioFile(new File([encodeWAV(merged, recSampleRate)], 'mic_recording.wav', { type: 'audio/wav' }));
+    if (session) predictBtn.click();
+  }
+});
+
+async function runSample(emo, relPath) {
+  statusEl.textContent = `Loading unseen "${emo}" sample...`;
+  try {
+    const res = await fetch('./' + relPath);
+    if (!res.ok) throw new Error('Sample file missing');
+    const blob = await res.blob();
+    setAudioFile(new File([blob], `${emo}.wav`, { type: 'audio/wav' }));
+    if (session) predictBtn.click();
+  } catch (err) {
+    statusEl.textContent = 'Error: ' + err.message;
+  }
+}
+
+predictBtn.addEventListener('click', async () => {
+  if (!currentBlob || !session) return;
+  predictBtn.disabled = true;
+  statusEl.textContent = 'Decoding audio, extracting MFCCs, running ONNX in browser...';
+  try {
+    const decCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const arrBuf = await currentBlob.arrayBuffer();
+    const audioBuf = await decCtx.decodeAudioData(arrBuf);
+    await decCtx.close();
+
+    const y22k = resampleTo22050Mono(audioBuf);
+    const { yTrim, stats } = trimSpeechAdaptive(y22k);
+
+    const warnings = [];
+    if (stats.is_silent > 0.5) warnings.push('Audio is nearly silent — check file or microphone.');
+    else if (stats.trimmed_duration_sec < 0.6) warnings.push('Very short speech (<0.6s) — 2–5s works best.');
+    else if (stats.snr_est_db < 9.0) warnings.push('High background noise detected.');
+
+    const windows = makeWindows(yTrim, 2.5, 1.25);
+    const weights = windows.map(w => {
+      let sq = 0;
+      for (let i = 0; i < w.length; i++) sq += w[i] * w[i];
+      return Math.max(1e-4, Math.sqrt(sq / w.length));
+    });
+    const wSum = weights.reduce((a, b) => a + b, 0);
+
+    const numClasses = meta.classes.length;
+    const avgProbs = new Float32Array(numClasses);
+    let firstMfcc = null;
+
+    for (let i = 0; i < windows.length; i++) {
+      const feat = extractV3MfccTensor(windows[i]);
+      if (i === 0) firstMfcc = feat;
+      const tensor = new ort.Tensor('float32', feat, [1, 3, N_MFCC, TARGET_FRAMES]);
+      const out = await session.run({ mfcc: tensor });
+      const probs = out.probs.data;
+      const w = weights[i] / wSum;
+      for (let c = 0; c < numClasses; c++) avgProbs[c] += probs[c] * w;
+    }
+
+    const pairs = meta.classes.map((c, idx) => [c, avgProbs[idx]]).sort((a, b) => b[1] - a[1]);
+    renderResult(pairs, warnings);
+    drawWaveform(yTrim);
+    drawMfcc(firstMfcc);
+    document.getElementById('plotCard').style.display = 'block';
+
+    statusEl.textContent = `Done in browser (${windows.length} window(s), speech ${stats.trimmed_duration_sec.toFixed(2)}s, est SNR ${stats.snr_est_db.toFixed(1)} dB).`;
+  } catch (err) {
+    statusEl.textContent = 'Error: ' + err.message;
+  } finally {
+    predictBtn.disabled = false;
+  }
+});
+
+function renderResult(pairs, warnings) {
+  const [topEmo, topP] = pairs[0];
+  const topEl = document.getElementById('topEmotion');
+  topEl.textContent = topEmo;
+  topEl.style.color = COLORS[topEmo] || '#f8fafc';
+  document.getElementById('topConf').textContent = `${(topP * 100).toFixed(1)}%`;
+
+  if (warnings.length) {
+    warnBox.textContent = '⚠ ' + warnings.join(' ');
+    warnBox.style.display = 'block';
+  } else {
+    warnBox.style.display = 'none';
+  }
+
+  const bars = document.getElementById('probBars');
+  bars.innerHTML = '';
+  for (const [emo, p] of pairs) {
+    const pct = (p * 100).toFixed(1);
+    const col = COLORS[emo] || '#38bdf8';
+    bars.innerHTML += `
+      <div class="bar-item">
+        <div class="bar-head"><span>${emo}</span><span>${pct}%</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col};"></div></div>
+      </div>`;
+  }
+}
+
+function drawWaveform(y) {
+  const canvas = document.getElementById('waveCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b';
+  ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  const step = Math.max(1, Math.floor(y.length / W));
+  for (let x = 0; x < W; x++) {
+    const i = Math.min(y.length - 1, x * step);
+    const py = (1 - y[i]) * 0.5 * H;
+    if (x === 0) ctx.moveTo(x, py);
+    else ctx.lineTo(x, py);
+  }
+  ctx.stroke();
+}
+
+function drawMfcc(feat) {
+  const canvas = document.getElementById('mfccCanvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const img = ctx.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const bin = Math.min(N_MFCC - 1, Math.floor(((H - 1 - y) / H) * N_MFCC));
+    for (let x = 0; x < W; x++) {
+      const t = Math.min(TARGET_FRAMES - 1, Math.floor((x / W) * TARGET_FRAMES));
+      const v = Math.max(-3, Math.min(3, feat[bin * TARGET_FRAMES + t]));
+      const norm = (v + 3) / 6; // 0..1 coolwarm-ish palette
+      const r = Math.round(norm > 0.5 ? 240 : 40 + norm * 300);
+      const g = Math.round(norm < 0.5 ? 90 + norm * 250 : 215 - (norm - 0.5) * 280);
+      const b = Math.round(norm < 0.5 ? 235 : 235 - (norm - 0.5) * 380);
+      const idx = (y * W + x) * 4;
+      img.data[idx] = r; img.data[idx + 1] = g; img.data[idx + 2] = b; img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+init();
+</script>
+</body>
+</html>
