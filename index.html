@@ -3,185 +3,591 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Speech Emotion Recognition — Browser JS + ONNX</title>
+<title>Speech Emotion Recognition</title>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script src="./model_data.js"></script>
+<script src="./samples_data.js"></script>
 <style>
   :root {
-    --bg: #0f172a;
-    --card: #1e293b;
-    --card-border: #334155;
-    --text: #f8fafc;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --accent-2: #10b981;
-    --danger: #ef4444;
+    --bg: #f7f8fa;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --border: rgba(15, 23, 42, 0.10);
+    --text: #0f172a;
+    --muted: #475569;
+    --grad: linear-gradient(135deg, #E3FF73 0%, #E27C39 100%);
+    --accent: #e27c39;
+    --danger: #dc2626;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    background: radial-gradient(circle at top left, #1e293b, #0f172a 55%);
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background:
+      radial-gradient(750px 420px at 8% -5%, rgba(227, 255, 115, 0.35), transparent 62%),
+      radial-gradient(750px 460px at 95% 5%, rgba(226, 124, 57, 0.22), transparent 60%),
+      var(--bg);
     color: var(--text);
     min-height: 100vh;
-    padding: 28px 20px;
+    padding: 36px 20px 52px;
   }
-  .container { max-width: 980px; margin: 0 auto; }
-  header { text-align: center; margin-bottom: 24px; }
+  .container { max-width: 1000px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 30px; }
   header h1 {
-    font-size: 2rem; font-weight: 800; letter-spacing: -0.02em;
-    background: linear-gradient(90deg, #38bdf8, #a78bfa, #34d399);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    font-size: 2.25rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    color: #0f172a;
+    display: inline-block;
   }
-  header p { color: var(--muted); margin-top: 6px; font-size: 0.95rem; }
-  .badge {
-    display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 99px;
-    font-size: 0.78rem; font-weight: 600;
-    background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #6ee7b7;
+  .title-bar {
+    width: 110px;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--grad);
+    margin: 10px auto 12px;
   }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-  @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+  header p { color: var(--muted); font-size: 1rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
   .card {
-    background: var(--card); border: 1px solid var(--card-border);
-    border-radius: 16px; padding: 22px;
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 24px;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.06);
   }
-  .card h2 { font-size: 1.05rem; margin-bottom: 14px; color: #e2e8f0; }
+  .card h2 { font-size: 1.05rem; font-weight: 700; margin-bottom: 16px; color: #0f172a; }
   .dropzone {
-    border: 2px dashed #475569; border-radius: 12px; padding: 20px;
-    text-align: center; cursor: pointer; transition: 0.2s;
-    background: rgba(15, 23, 42, 0.5);
+    border: 2px dashed rgba(226, 124, 57, 0.45);
+    border-radius: 16px;
+    padding: 24px 18px;
+    text-align: center;
+    cursor: pointer;
+    transition: 0.2s ease;
+    background: linear-gradient(135deg, rgba(227, 255, 115, 0.14), rgba(226, 124, 57, 0.08));
   }
-  .dropzone:hover, .dropzone.drag { border-color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+  .dropzone:hover, .dropzone.drag {
+    border-color: #e27c39;
+    background: linear-gradient(135deg, rgba(227, 255, 115, 0.28), rgba(226, 124, 57, 0.14));
+  }
   .dropzone input { display: none; }
-  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
   button {
-    border: none; border-radius: 10px; padding: 10px 16px;
-    font-weight: 600; font-size: 0.9rem; cursor: pointer; transition: 0.15s;
+    border: none;
+    border-radius: 12px;
+    padding: 11px 18px;
+    font-weight: 700;
+    font-size: 0.92rem;
+    cursor: pointer;
+    transition: 0.16s ease;
   }
-  .btn-primary { background: var(--accent); color: #0f172a; flex: 1; }
-  .btn-primary:hover { filter: brightness(1.1); }
-  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
-  .btn-rec { background: #334155; color: #f8fafc; }
-  .btn-rec.recording { background: var(--danger); color: #fff; animation: pulse 1.2s infinite; }
-  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
-  .samples-label { margin-top: 14px; font-size: 0.8rem; color: var(--muted); }
-  .sample-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .btn-primary {
+    background: var(--grad);
+    color: #1e293b;
+    flex: 1;
+    box-shadow: 0 6px 16px rgba(226, 124, 57, 0.25);
+  }
+  .btn-primary:hover { filter: brightness(0.97); transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+  .btn-rec {
+    background: var(--surface-2);
+    color: #0f172a;
+    border: 1px solid var(--border);
+  }
+  .btn-rec:hover { background: #e2e8f0; }
+  .btn-rec.recording {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: #fff;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.7; } }
+  .samples-label { margin-top: 16px; font-size: 0.83rem; color: var(--muted); font-weight: 600; }
+  .sample-row { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 8px; }
   .btn-sample {
-    background: #0f172a; color: #e2e8f0; border: 1px solid #475569;
-    padding: 5px 10px; border-radius: 99px; font-size: 0.78rem; font-weight: 600;
+    background: var(--surface-2);
+    color: #0f172a;
+    border: 1px solid var(--border);
+    padding: 6px 13px;
+    border-radius: 99px;
+    font-size: 0.8rem;
+    font-weight: 600;
   }
-  .btn-sample:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-sample:hover {
+    background: var(--grad);
+    border-color: transparent;
+    color: #0f172a;
+  }
   .meter-wrap {
-    margin-top: 10px; height: 8px; background: #0f172a; border-radius: 99px;
-    overflow: hidden; display: none; border: 1px solid #334155;
+    margin-top: 12px; height: 9px; background: var(--surface-2); border-radius: 99px;
+    overflow: hidden; display: none; border: 1px solid var(--border);
   }
-  .meter-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444); transition: width 0.08s; }
-  .audio-preview { margin-top: 12px; width: 100%; display: none; }
-  .status { margin-top: 10px; font-size: 0.86rem; color: var(--muted); min-height: 1.2em; }
+  .meter-bar { height: 100%; width: 0%; background: var(--grad); transition: width 0.08s; }
+  .audio-preview { margin-top: 14px; width: 100%; display: none; border-radius: 10px; }
+  .status { margin-top: 12px; font-size: 0.87rem; color: var(--muted); min-height: 1.2em; }
   .warn-box {
     margin-top: 10px; padding: 10px 12px; border-radius: 10px; font-size: 0.84rem;
-    background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45);
-    color: #fde68a; display: none;
+    background: #fef3c7; border: 1px solid #f59e0b;
+    color: #92400e; display: none;
   }
-  .result-hero {
-    display: flex; align-items: center; justify-content: space-between;
-    background: rgba(15, 23, 42, 0.65); border-radius: 12px; padding: 16px 18px;
-    margin-bottom: 14px; border: 1px solid #334155;
+
+  /* Emotion Face Hero */
+  .face-hero {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    background: var(--surface-2);
+    border-radius: 18px;
+    padding: 16px 20px;
+    margin-bottom: 18px;
+    border: 1.5px solid var(--border);
+    transition: box-shadow 0.35s ease, border-color 0.35s ease, background 0.35s ease;
   }
-  .emo-label { font-size: 1.8rem; font-weight: 800; text-transform: capitalize; }
-  .emo-conf { font-size: 1.15rem; font-weight: 700; color: var(--accent-2); }
-  .bar-item { margin-bottom: 9px; }
-  .bar-head { display: flex; justify-content: space-between; font-size: 0.86rem; margin-bottom: 3px; text-transform: capitalize; }
-  .bar-track { height: 9px; background: #0f172a; border-radius: 99px; overflow: hidden; }
-  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.35s ease; }
-  .plot-card { margin-top: 20px; }
+  .face-wrap {
+    width: 88px;
+    height: 88px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+  }
+  .face-wrap.pop { animation: facePop 0.42s cubic-bezier(0.22, 1.28, 0.36, 1); }
+  @keyframes facePop {
+    0% { transform: scale(0.84); }
+    60% { transform: scale(1.06); }
+    100% { transform: scale(1); }
+  }
+  .face-info { flex: 1; }
+  .face-caption {
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+  }
+  .emo-label {
+    font-size: 1.9rem;
+    font-weight: 800;
+    text-transform: capitalize;
+    margin-top: 2px;
+    line-height: 1.15;
+  }
+  .emo-conf { font-size: 0.96rem; font-weight: 600; color: var(--muted); margin-top: 3px; }
+  .emo-conf strong { color: #0f172a; font-size: 1.05rem; }
+
+  .bar-item { margin-bottom: 10px; }
+  .bar-head { display: flex; justify-content: space-between; font-size: 0.86rem; margin-bottom: 4px; text-transform: capitalize; font-weight: 600; }
+  .bar-track { height: 10px; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.38s ease; }
+
+  .plot-card { margin-top: 22px; }
   .canvas-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   @media (max-width: 780px) { .canvas-grid { grid-template-columns: 1fr; } }
-  .canvas-box h3 { font-size: 0.88rem; color: var(--muted); margin-bottom: 8px; }
-  canvas { width: 100%; height: 180px; border-radius: 10px; background: #0f172a; border: 1px solid #334155; display: block; }
-  .metrics-banner {
-    margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap;
-    font-size: 0.82rem; color: var(--muted); justify-content: center;
-  }
-  .metrics-banner span {
-    background: var(--card); border: 1px solid var(--card-border);
-    padding: 6px 12px; border-radius: 99px;
-  }
+  .canvas-box h3 { font-size: 0.86rem; color: var(--muted); margin-bottom: 8px; font-weight: 600; }
+  canvas { width: 100%; height: 170px; border-radius: 12px; background: #f8fafc; border: 1px solid var(--border); display: block; }
 </style>
 </head>
 <body>
 <div class="container">
   <header>
     <h1>Speech Emotion Recognition</h1>
-    <p>100% Pure JavaScript + WebAssembly (ONNX Runtime Web) &bull; 40 MFCCs + &Delta; + &Delta;&Delta;</p>
-    <div class="badge">Runs completely in your browser &mdash; GitHub Pages ready (no Python server!)</div>
+    <div class="title-bar"></div>
+    <p>Upload a speech clip or record your voice to recognize the emotion in your tone</p>
   </header>
 
   <div class="grid">
     <div class="card">
-      <h2>1. Provide Speech Audio</h2>
+      <h2>1. Voice Input</h2>
       <div class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept=".wav,.mp3,.flac,.ogg,.m4a,.webm,audio/*" />
-        <p style="font-size:1rem;font-weight:600;">Drop an audio file here or click to browse</p>
-        <p style="font-size:0.82rem;color:#94a3b8;margin-top:5px;">WAV / MP3 / OGG / M4A &bull; sliding-window for long files</p>
+        <input type="file" id="fileInput" accept=".wav,.mp3,.flac,.ogg,.m4a,.webm,.zip,audio/*,application/zip" />
+        <p style="font-size:1.02rem;font-weight:700;">Drop an audio or ZIP file here, or click to browse</p>
+        <p style="font-size:0.83rem;color:#475569;margin-top:6px;">Supports WAV, MP3, OGG, M4A, and ZIP archives &bull; clear 2&ndash;5s speech works best</p>
       </div>
       <div class="btn-row">
         <button class="btn-rec" id="recBtn" type="button">&#9679; Record Mic</button>
-        <button class="btn-primary" id="predictBtn" type="button" disabled>Analyze Emotion</button>
+        <button class="btn-primary" id="predictBtn" type="button" disabled>Analyze Voice</button>
       </div>
       <div class="meter-wrap" id="meterWrap"><div class="meter-bar" id="meterBar"></div></div>
+      <div id="zipBox" style="display:none;margin-top:12px;padding:10px 12px;border-radius:12px;background:#f1f5f9;border:1px solid rgba(15,23,42,0.12);">
+        <div id="zipTitle" style="font-size:0.82rem;font-weight:700;color:#0f172a;margin-bottom:6px;"></div>
+        <select id="zipSelect" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid rgba(15,23,42,0.18);background:#fff;color:#0f172a;font-size:0.85rem;"></select>
+      </div>
       <audio id="audioPlayer" class="audio-preview" controls></audio>
-      <div class="samples-label">Quick test (unseen studio speakers — click to analyze):</div>
-      <div class="sample-row" id="sampleRow"></div>
-      <div class="status" id="status">Loading AI model (model.onnx)...</div>
+      <div class="samples-label">Try a sample voice clip:</div>
+      <div class="sample-row" id="sampleRow">
+        <button class="btn-sample" type="button" data-emo="happy">Happy</button>
+        <button class="btn-sample" type="button" data-emo="angry">Angry</button>
+        <button class="btn-sample" type="button" data-emo="sad">Sad</button>
+        <button class="btn-sample" type="button" data-emo="disgust">Disgust</button>
+        <button class="btn-sample" type="button" data-emo="neutral">Neutral</button>
+      </div>
+      <div class="status" id="status">Loading voice analyzer...</div>
       <div class="warn-box" id="warnBox"></div>
     </div>
 
     <div class="card">
-      <h2>2. Predicted Emotion</h2>
-      <div class="result-hero">
-        <div>
-          <div style="font-size:0.78rem;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Top Emotion</div>
-          <div class="emo-label" id="topEmotion">&mdash;</div>
+      <h2>2. Detected Emotion</h2>
+      <div class="face-hero" id="faceHero">
+        <div class="face-wrap" id="faceWrap">
+          <svg id="emotionFace" viewBox="0 0 100 100" width="82" height="82" aria-label="Emotion face"></svg>
         </div>
-        <div class="emo-conf" id="topConf"></div>
+        <div class="face-info">
+          <div class="face-caption">Expression Match</div>
+          <div class="emo-label" id="topEmotion">&mdash;</div>
+          <div class="emo-conf" id="topConf">Waiting for audio</div>
+        </div>
       </div>
       <div id="probBars"></div>
     </div>
   </div>
 
   <div class="card plot-card" id="plotCard" style="display:none;">
-    <h2>3. Signal Processing Diagnostics (Browser-Computed)</h2>
+    <h2>3. Voice Waveform &amp; Tone Profile</h2>
     <div class="canvas-grid">
       <div class="canvas-box">
-        <h3>Active Speech Waveform (Noise-Adaptive VAD)</h3>
-        <canvas id="waveCanvas" width="460" height="180"></canvas>
+        <h3>Speech Waveform</h3>
+        <canvas id="waveCanvas" width="460" height="170"></canvas>
       </div>
       <div class="canvas-box">
-        <h3>40 CMVN MFCCs (2.5s Window)</h3>
-        <canvas id="mfccCanvas" width="460" height="180"></canvas>
+        <h3>Vocal Tone Intensity</h3>
+        <canvas id="mfccCanvas" width="460" height="170"></canvas>
       </div>
     </div>
   </div>
-
-  <div class="metrics-banner" id="metricsBanner"></div>
 </div>
 
-<script type="module">
-import {
-  N_MFCC, TARGET_FRAMES,
-  resampleTo22050Mono, trimSpeechAdaptive, makeWindows, extractV3MfccTensor
-} from './dsp.js';
+<script>
+// ==================== Inline Speech Signal Processing ====================
+const SAMPLE_RATE = 22050;
+const N_FFT = 1024;
+const HOP_LENGTH = 512;
+const N_MELS = 128;
+const N_MFCC = 40;
+const TARGET_FRAMES = 108;
+const N_BINS = N_FFT / 2 + 1;
 
+const HANN_WIN = new Float32Array(N_FFT);
+for (let n = 0; n < N_FFT; n++) HANN_WIN[n] = 0.5 * (1.0 - Math.cos((2.0 * Math.PI * n) / N_FFT));
+
+function hzToMelSlaney(hz) {
+  const fMin = 0.0, fSp = 200.0 / 3.0, minLogHz = 1000.0;
+  const minLogMel = (minLogHz - fMin) / fSp, logstep = Math.log(6.4) / 27.0;
+  return hz >= minLogHz ? minLogMel + Math.log(hz / minLogHz) / logstep : (hz - fMin) / fSp;
+}
+function melToHzSlaney(mel) {
+  const fMin = 0.0, fSp = 200.0 / 3.0, minLogHz = 1000.0;
+  const minLogMel = (minLogHz - fMin) / fSp, logstep = Math.log(6.4) / 27.0;
+  return mel >= minLogMel ? minLogHz * Math.exp(logstep * (mel - minLogMel)) : fMin + fSp * mel;
+}
+
+const MEL_BASIS = (() => {
+  const melMin = hzToMelSlaney(0.0), melMax = hzToMelSlaney(SAMPLE_RATE / 2.0);
+  const hzPts = new Float64Array(N_MELS + 2);
+  for (let i = 0; i < N_MELS + 2; i++) hzPts[i] = melToHzSlaney(melMin + ((melMax - melMin) * i) / (N_MELS + 1));
+  const fftFreqs = new Float64Array(N_BINS);
+  for (let k = 0; k < N_BINS; k++) fftFreqs[k] = (k * SAMPLE_RATE) / N_FFT;
+  const weights = new Float32Array(N_MELS * N_BINS);
+  for (let m = 0; m < N_MELS; m++) {
+    const fL = hzPts[m], fC = hzPts[m + 1], fR = hzPts[m + 2], enorm = 2.0 / (fR - fL);
+    for (let k = 0; k < N_BINS; k++) {
+      const f = fftFreqs[k];
+      weights[m * N_BINS + k] = Math.max(0.0, Math.min((f - fL) / (fC - fL), (fR - f) / (fR - fC))) * enorm;
+    }
+  }
+  return weights;
+})();
+
+const DCT_MAT = (() => {
+  const mat = new Float32Array(N_MFCC * N_MELS);
+  for (let k = 0; k < N_MFCC; k++) {
+    const scale = k === 0 ? Math.sqrt(1.0 / N_MELS) : Math.sqrt(2.0 / N_MELS);
+    for (let n = 0; n < N_MELS; n++) mat[k * N_MELS + n] = scale * Math.cos((Math.PI * k * (n + 0.5)) / N_MELS);
+  }
+  return mat;
+})();
+
+function fftRadix2(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      let t = re[i]; re[i] = re[j]; re[j] = t;
+      t = im[i]; im[i] = im[j]; im[j] = t;
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2.0 * Math.PI) / len, wlenRe = Math.cos(ang), wlenIm = Math.sin(ang), half = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let wRe = 1.0, wIm = 0.0;
+      for (let j = 0; j < half; j++) {
+        const uRe = re[i + j], uIm = im[i + j];
+        const vRe = re[i + j + half] * wRe - im[i + j + half] * wIm;
+        const vIm = re[i + j + half] * wIm + im[i + j + half] * wRe;
+        re[i + j] = uRe + vRe; im[i + j] = uIm + vIm;
+        re[i + j + half] = uRe - vRe; im[i + j + half] = uIm - vIm;
+        const nextRe = wRe * wlenRe - wIm * wlenIm;
+        wIm = wRe * wlenIm + wIm * wlenRe;
+        wRe = nextRe;
+      }
+    }
+  }
+}
+
+function resampleTo22050Mono(audioBuffer) {
+  const sr = audioBuffer.sampleRate, nCh = audioBuffer.numberOfChannels, len = audioBuffer.length;
+  const mono = new Float32Array(len);
+  for (let c = 0; c < nCh; c++) {
+    const ch = audioBuffer.getChannelData(c);
+    for (let i = 0; i < len; i++) mono[i] += ch[i] / nCh;
+  }
+  if (sr === SAMPLE_RATE) return mono;
+  const targetLen = Math.max(1, Math.round((len * SAMPLE_RATE) / sr));
+  const out = new Float32Array(targetLen);
+  const ratio = (len - 1) / Math.max(1, targetLen - 1);
+  for (let i = 0; i < targetLen; i++) {
+    const pos = i * ratio, idx = Math.floor(pos), frac = pos - idx;
+    const a = mono[idx], b = idx + 1 < len ? mono[idx + 1] : a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+function percentile(arr, p) {
+  const sorted = Float32Array.from(arr).sort();
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor((p / 100) * (sorted.length - 1))))];
+}
+
+function trimSpeechAdaptive(y) {
+  if (!y || y.length === 0) return { yTrim: new Float32Array(SAMPLE_RATE / 2), stats: { trimmed_duration_sec: 0, snr_est_db: 0, is_silent: 1 } };
+  let mean = 0;
+  for (let i = 0; i < y.length; i++) mean += y[i];
+  mean /= y.length;
+  const centered = new Float32Array(y.length);
+  let peak = 0;
+  for (let i = 0; i < y.length; i++) {
+    const v = y[i] - mean;
+    centered[i] = v;
+    if (Math.abs(v) > peak) peak = Math.abs(v);
+  }
+  if (peak < 1e-5) return { yTrim: new Float32Array(SAMPLE_RATE / 2), stats: { trimmed_duration_sec: 0, snr_est_db: 0, is_silent: 1 } };
+
+  const frameLen = 1024, hop = 256, nFrames = Math.max(1, Math.floor((centered.length - frameLen) / hop) + 1);
+  const rmsFrames = new Float32Array(nFrames);
+  for (let f = 0; f < nFrames; f++) {
+    const start = f * hop, end = Math.min(centered.length, start + frameLen);
+    let s = 0;
+    for (let i = start; i < end; i++) s += centered[i] * centered[i];
+    rmsFrames[f] = Math.sqrt(s / Math.max(1, end - start));
+  }
+  const noiseFloor = percentile(rmsFrames, 12) + 1e-7, peakRms = percentile(rmsFrames, 96) + 1e-7;
+  const snrEstDb = 20.0 * Math.log10(peakRms / noiseFloor), thresh = Math.max(noiseFloor * 2.2, peakRms * 0.10);
+
+  let firstActive = -1, lastActive = -1, activeCount = 0;
+  for (let f = 0; f < nFrames; f++) {
+    if (rmsFrames[f] >= thresh) { if (firstActive === -1) firstActive = f; lastActive = f; activeCount++; }
+  }
+  let yTrim = centered;
+  if (activeCount >= 4) {
+    const padSamp = Math.floor(0.08 * SAMPLE_RATE);
+    const sIdx = Math.max(0, firstActive * hop - padSamp), eIdx = Math.min(centered.length, (lastActive + 1) * hop + padSamp);
+    if (eIdx - sIdx >= Math.floor(0.35 * SAMPLE_RATE)) yTrim = centered.subarray(sIdx, eIdx);
+  }
+
+  let trimPeak = 0;
+  for (let i = 0; i < yTrim.length; i++) if (Math.abs(yTrim[i]) > trimPeak) trimPeak = Math.abs(yTrim[i]);
+  const out = new Float32Array(yTrim.length), scale = trimPeak > 1e-6 ? 0.90 / trimPeak : 1.0;
+  let sq = 0;
+  for (let i = 0; i < yTrim.length; i++) { out[i] = yTrim[i] * scale; sq += out[i] * out[i]; }
+  const rms = Math.sqrt(sq / Math.max(1, out.length));
+  return { yTrim: out, stats: { trimmed_duration_sec: out.length / SAMPLE_RATE, snr_est_db: snrEstDb, is_silent: rms < 1e-4 ? 1 : 0 } };
+}
+
+function makeWindows(y, winSec = 2.5, hopSec = 1.25) {
+  const winLen = Math.floor(winSec * SAMPLE_RATE), hopLen = Math.floor(hopSec * SAMPLE_RATE);
+  if (y.length <= Math.floor(winLen * 1.15)) return [y];
+  const windows = [];
+  for (let start = 0; start <= y.length - winLen; start += hopLen) {
+    const chunk = y.subarray(start, start + winLen);
+    let sq = 0; for (let i = 0; i < chunk.length; i++) sq += chunk[i] * chunk[i];
+    if (Math.sqrt(sq / chunk.length) > 1e-4) windows.push(chunk);
+  }
+  return windows.length > 0 ? windows : [y];
+}
+
+function computeDelta(mat, nRows, nFrames, order) {
+  const w1 = [-4/60, -3/60, -2/60, -1/60, 0, 1/60, 2/60, 3/60, 4/60];
+  const w2 = [28/462, 7/462, -8/462, -17/462, -20/462, -17/462, -8/462, 7/462, 28/462];
+  const weights = order === 1 ? w1 : w2, out = new Float32Array(nRows * nFrames);
+  for (let r = 0; r < nRows; r++) {
+    const rowOff = r * nFrames;
+    for (let t = 0; t < nFrames; t++) {
+      let acc = 0;
+      for (let k = -4; k <= 4; k++) acc += mat[rowOff + Math.min(nFrames - 1, Math.max(0, t + k))] * weights[k + 4];
+      out[rowOff + t] = acc;
+    }
+  }
+  return out;
+}
+
+function extractFeatures(y) {
+  const sig = y.length < N_FFT ? (() => { const p = new Float32Array(N_FFT); p.set(y); return p; })() : y;
+  const yPe = new Float32Array(sig.length); yPe[0] = sig[0];
+  for (let i = 1; i < sig.length; i++) yPe[i] = sig[i] - 0.95 * sig[i - 1];
+
+  const pad = N_FFT >> 1, centered = new Float32Array(yPe.length + 2 * pad);
+  centered.set(yPe, pad);
+  const nFrames = Math.max(1, Math.floor((centered.length - N_FFT) / HOP_LENGTH) + 1);
+
+  const mfcc = new Float32Array(N_MFCC * nFrames), re = new Float64Array(N_FFT), im = new Float64Array(N_FFT);
+  const power = new Float32Array(N_BINS), melLog = new Float32Array(N_MELS), melAll = new Float32Array(N_MELS * nFrames);
+
+  let maxDb = -1e9;
+  for (let t = 0; t < nFrames; t++) {
+    const offset = t * HOP_LENGTH;
+    for (let n = 0; n < N_FFT; n++) { re[n] = centered[offset + n] * HANN_WIN[n]; im[n] = 0.0; }
+    fftRadix2(re, im);
+    for (let k = 0; k < N_BINS; k++) power[k] = re[k] * re[k] + im[k] * im[k];
+    for (let m = 0; m < N_MELS; m++) {
+      let s = 0.0; const mOff = m * N_BINS;
+      for (let k = 0; k < N_BINS; k++) s += MEL_BASIS[mOff + k] * power[k];
+      const db = 10.0 * Math.log10(Math.max(1e-10, s));
+      melAll[m * nFrames + t] = db;
+      if (db > maxDb) maxDb = db;
+    }
+  }
+  const minDb = maxDb - 80.0;
+  for (let t = 0; t < nFrames; t++) {
+    for (let m = 0; m < N_MELS; m++) melLog[m] = Math.max(minDb, melAll[m * nFrames + t]);
+    for (let k = 0; k < N_MFCC; k++) {
+      let s = 0.0; const kOff = k * N_MELS;
+      for (let m = 0; m < N_MELS; m++) s += DCT_MAT[kOff + m] * melLog[m];
+      mfcc[k * nFrames + t] = s;
+    }
+  }
+
+  const d1 = computeDelta(mfcc, N_MFCC, nFrames, 1), d2 = computeDelta(mfcc, N_MFCC, nFrames, 2);
+  const normChannel = (src, isChannel0) => {
+    const out = new Float32Array(N_MFCC * nFrames);
+    for (let r = 0; r < N_MFCC; r++) {
+      const off = r * nFrames;
+      let mu = 0; for (let t = 0; t < nFrames; t++) mu += src[off + t]; mu /= nFrames;
+      let sd = 60.0;
+      if (!(isChannel0 && r === 0)) {
+        let vs = 0; for (let t = 0; t < nFrames; t++) { const d = src[off + t] - mu; vs += d * d; }
+        sd = Math.sqrt(vs / nFrames); if (sd < 1e-5) sd = 1.0;
+      }
+      for (let t = 0; t < nFrames; t++) out[off + t] = Math.max(-4.0, Math.min(4.0, (src[off + t] - mu) / sd));
+    }
+    return out;
+  };
+
+  const channels = [normChannel(mfcc, true), normChannel(d1, false), normChannel(d2, false)];
+  const out = new Float32Array(3 * N_MFCC * TARGET_FRAMES);
+  const srcStart = nFrames > TARGET_FRAMES ? Math.floor((nFrames - TARGET_FRAMES) / 2) : 0;
+  const dstStart = nFrames < TARGET_FRAMES ? Math.floor((TARGET_FRAMES - nFrames) / 2) : 0;
+  const copyLen = Math.min(nFrames, TARGET_FRAMES);
+  for (let c = 0; c < 3; c++) {
+    for (let r = 0; r < N_MFCC; r++) {
+      const sRow = r * nFrames + srcStart, dRow = c * N_MFCC * TARGET_FRAMES + r * TARGET_FRAMES + dstStart;
+      for (let t = 0; t < copyLen; t++) out[dRow + t] = channels[c][sRow + t];
+    }
+  }
+  return out;
+}
+
+// ==================== UI & Emotion Faces ====================
 const COLORS = {
-  neutral: '#64748b', happy: '#f59e0b', sad: '#3b82f6',
-  angry: '#ef4444', fearful: '#8b5cf6', disgust: '#10b981'
+  neutral: '#64748b', happy: '#d97706', sad: '#2563eb',
+  angry: '#dc2626', fearful: '#7c3aed', disgust: '#059669'
 };
+const DEFAULT_CLASSES = ['neutral', 'happy', 'sad', 'angry', 'fearful', 'disgust'];
 
-let session = null;
-let meta = null;
-let currentBlob = null;
-let isRecording = false;
-let mediaStream = null, audioCtx = null, processor = null, zeroGain = null, pcmChunks = [], recSampleRate = 22050;
+function renderFaceSVG(emotion) {
+  const c = COLORS[emotion] || '#64748b';
+  const skinGrad = `
+    <defs>
+      <radialGradient id="faceGrad" cx="38%" cy="32%" r="68%">
+        <stop offset="0%" stop-color="#fde68a"/>
+        <stop offset="65%" stop-color="#fbbf24"/>
+        <stop offset="100%" stop-color="#d97706"/>
+      </radialGradient>
+    </defs>
+    <circle cx="50" cy="50" r="44" fill="url(#faceGrad)" stroke="${c}" stroke-width="3.2"/>
+  `;
+  const faces = {
+    idle: `
+      <circle cx="50" cy="50" r="44" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2.5"/>
+      <circle cx="35" cy="43" r="4" fill="#94a3b8"/>
+      <circle cx="65" cy="43" r="4" fill="#94a3b8"/>
+      <path d="M 37 64 Q 50 64 63 64" stroke="#94a3b8" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+    `,
+    neutral: `
+      ${skinGrad}
+      <path d="M 27 34 Q 35 32 42 34" stroke="#1e293b" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <path d="M 58 34 Q 65 32 73 34" stroke="#1e293b" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <circle cx="35" cy="44" r="4.5" fill="#1e293b"/>
+      <circle cx="65" cy="44" r="4.5" fill="#1e293b"/>
+      <circle cx="36.5" cy="42.5" r="1.4" fill="#fff"/>
+      <circle cx="66.5" cy="42.5" r="1.4" fill="#fff"/>
+      <path d="M 36 65 L 64 65" stroke="#1e293b" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+    `,
+    happy: `
+      ${skinGrad}
+      <ellipse cx="26" cy="56" rx="7" ry="4" fill="#fb7185" opacity="0.55"/>
+      <ellipse cx="74" cy="56" rx="7" ry="4" fill="#fb7185" opacity="0.55"/>
+      <path d="M 27 44 Q 35 35 43 44" stroke="#1e293b" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <path d="M 57 44 Q 65 35 73 44" stroke="#1e293b" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+      <path d="M 28 57 Q 50 80 72 57 Z" fill="#7f1d1d" stroke="#1e293b" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="M 33 58 L 67 58 Q 50 64 33 58 Z" fill="#ffffff"/>
+    `,
+    sad: `
+      ${skinGrad}
+      <path d="M 25 36 Q 34 33 42 29" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+      <path d="M 75 36 Q 66 33 58 29" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+      <circle cx="35" cy="45" r="4.5" fill="#1e293b"/>
+      <circle cx="65" cy="45" r="4.5" fill="#1e293b"/>
+      <circle cx="36.5" cy="43.5" r="1.5" fill="#fff"/>
+      <circle cx="66.5" cy="43.5" r="1.5" fill="#fff"/>
+      <path d="M 71 52 Q 74 59 71 62 Q 68 59 71 52 Z" fill="#38bdf8"/>
+      <path d="M 34 70 Q 50 56 66 70" stroke="#1e293b" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+    `,
+    angry: `
+      ${skinGrad}
+      <path d="M 24 29 L 44 38" stroke="#1e293b" stroke-width="4.2" stroke-linecap="round"/>
+      <path d="M 76 29 L 56 38" stroke="#1e293b" stroke-width="4.2" stroke-linecap="round"/>
+      <circle cx="35" cy="45" r="4.6" fill="#1e293b"/>
+      <circle cx="65" cy="45" r="4.6" fill="#1e293b"/>
+      <circle cx="36" cy="44" r="1.3" fill="#fff"/>
+      <circle cx="66" cy="44" r="1.3" fill="#fff"/>
+      <path d="M 32 71 Q 50 57 68 71" stroke="#1e293b" stroke-width="4.2" stroke-linecap="round" fill="none"/>
+    `,
+    fearful: `
+      ${skinGrad}
+      <path d="M 25 30 Q 34 23 42 29" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+      <path d="M 58 29 Q 66 23 75 30" stroke="#1e293b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+      <ellipse cx="35" cy="44" rx="6.5" ry="7.5" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+      <ellipse cx="65" cy="44" rx="6.5" ry="7.5" fill="#fff" stroke="#1e293b" stroke-width="2"/>
+      <circle cx="35" cy="45" r="3.2" fill="#1e293b"/>
+      <circle cx="65" cy="45" r="3.2" fill="#1e293b"/>
+      <ellipse cx="50" cy="68" rx="9" ry="11" fill="#7f1d1d" stroke="#1e293b" stroke-width="2.5"/>
+    `,
+    disgust: `
+      ${skinGrad}
+      <path d="M 25 33 Q 34 37 42 32" stroke="#1e293b" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+      <path d="M 58 32 Q 66 37 75 33" stroke="#1e293b" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+      <path d="M 27 44 L 42 42 L 29 48" stroke="#1e293b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M 73 44 L 58 42 L 71 48" stroke="#1e293b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      <path d="M 45 53 Q 50 49 55 53" stroke="#92400e" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+      <path d="M 33 67 Q 42 61 50 67 Q 58 72 67 65" stroke="#1e293b" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+    `,
+  };
+  document.getElementById('emotionFace').innerHTML = faces[emotion] || faces.idle;
+}
 
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
@@ -193,63 +599,176 @@ const warnBox = document.getElementById('warnBox');
 const meterWrap = document.getElementById('meterWrap');
 const meterBar = document.getElementById('meterBar');
 
-async function init() {
-  try {
-    const metaRes = await fetch('./meta.json');
-    meta = await metaRes.json();
+let session = null, classes = DEFAULT_CLASSES, currentBlob = null;
+let isRecording = false, mediaStream = null, audioCtx = null, processor = null, zeroGain = null, pcmChunks = [], recSampleRate = 22050;
 
-    // Render quick-test buttons
-    const sampleRow = document.getElementById('sampleRow');
-    for (const [emo, relPath] of Object.entries(meta.samples || {})) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn-sample';
-      btn.textContent = emo.charAt(0).toUpperCase() + emo.slice(1);
-      btn.onclick = () => runSample(emo, relPath);
-      sampleRow.appendChild(btn);
-    }
+renderFaceSVG('idle');
 
-    // Render banner metrics
-    const m = meta.metrics || {};
-    if (m.total_speakers) {
-      document.getElementById('metricsBanner').innerHTML = `
-        <span>RAVDESS + CREMA-D + TESS (${m.total_speakers} speakers, ${meta.classes.length} emotions)</span>
-        <span>2D SE-CNN v3 (ONNX ~820 KB)</span>
-        <span>Unseen Test Acc: ${(m.combined_accuracy * 100).toFixed(1)}%</span>
-        <span>RAVDESS Unseen: ${(m.ravdess_unseen_accuracy * 100).toFixed(1)}%</span>`;
-    }
-
-    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-    session = await ort.InferenceSession.create('./model.onnx');
-    statusEl.textContent = 'Model ready in browser. Upload an audio file, record mic, or click a test sample.';
-  } catch (err) {
-    statusEl.textContent = 'Failed to load ONNX model: ' + err.message;
-  }
+function b64ToUint8(b64) {
+  const bin = atob(b64), arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
 }
+
+// Single-threaded WASM avoids COOP/COEP issues on GitHub Pages and works from file:// too
+const readyPromise = (async () => {
+  try {
+    if (window.location.protocol !== 'file:') {
+      try {
+        const metaRes = await fetch('./meta.json');
+        if (metaRes.ok) {
+          const meta = await metaRes.json();
+          if (Array.isArray(meta.classes) && meta.classes.length) classes = meta.classes;
+        }
+      } catch (_) {}
+    }
+
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.simd = true;
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+    if (window.SER_MODEL_B64) {
+      session = await ort.InferenceSession.create(b64ToUint8(window.SER_MODEL_B64));
+    } else {
+      session = await ort.InferenceSession.create('./model.onnx');
+    }
+    statusEl.textContent = 'Ready. Upload a voice clip, record from mic, or try a sample.';
+    if (currentBlob) predictBtn.disabled = false;
+    return true;
+  } catch (err) {
+    statusEl.textContent = 'Could not load voice model: ' + err.message;
+    return false;
+  }
+})();
+
+// Wire sample buttons immediately
+document.querySelectorAll('.btn-sample').forEach(btn => {
+  btn.addEventListener('click', () => runSample(btn.dataset.emo));
+});
 
 dropzone.addEventListener('click', () => fileInput.click());
 dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
 dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
 dropzone.addEventListener('drop', e => {
   e.preventDefault(); dropzone.classList.remove('drag');
-  if (e.dataTransfer.files.length) setAudioFile(e.dataTransfer.files[0]);
+  if (e.dataTransfer.files.length) setAudioFile(e.dataTransfer.files[0], true);
 });
 fileInput.addEventListener('change', () => {
-  if (fileInput.files.length) setAudioFile(fileInput.files[0]);
+  if (fileInput.files.length) setAudioFile(fileInput.files[0], true);
 });
 
-function setAudioFile(file) {
-  currentBlob = file;
-  audioPlayer.src = URL.createObjectURL(file);
+let lastZipEntries = [];
+
+function listAudioInZip(buf) {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const dec = new TextDecoder();
+  const audioExts = ['.wav', '.mp3', '.ogg', '.flac', '.m4a', '.webm'];
+
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd === -1) throw new Error('Could not read ZIP directory.');
+
+  const cdOffset = view.getUint32(eocd + 16, true);
+  const totalEntries = view.getUint16(eocd + 10, true);
+  const entries = [];
+  let ptr = cdOffset;
+
+  for (let idx = 0; idx < totalEntries && ptr + 46 <= buf.length; idx++) {
+    if (view.getUint32(ptr, true) !== 0x02014b50) break;
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const uncompSize = view.getUint32(ptr + 24, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const commentLen = view.getUint16(ptr + 32, true);
+    const localOff = view.getUint32(ptr + 42, true);
+    const name = dec.decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    const lower = name.toLowerCase();
+    if (!name.endsWith('/') && audioExts.some(ext => lower.endsWith(ext))) {
+      entries.push({ name, method, compSize, uncompSize, localOff, buf });
+    }
+  }
+  return entries;
+}
+
+async function readZipEntryAsFile(entry) {
+  const buf = entry.buf;
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (view.getUint32(entry.localOff, true) !== 0x04034b50) {
+    throw new Error('Invalid local ZIP header.');
+  }
+  const lNameLen = view.getUint16(entry.localOff + 26, true);
+  const lExtraLen = view.getUint16(entry.localOff + 28, true);
+  const dataStart = entry.localOff + 30 + lNameLen + lExtraLen;
+  const compBytes = buf.subarray(dataStart, dataStart + entry.compSize);
+
+  let outBytes;
+  if (entry.method === 0) {
+    outBytes = compBytes;
+  } else if (entry.method === 8 && typeof DecompressionStream !== 'undefined') {
+    const ds = new DecompressionStream('deflate-raw');
+    const stream = new Blob([compBytes]).stream().pipeThrough(ds);
+    outBytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  } else {
+    throw new Error(`Unsupported ZIP method (${entry.method}).`);
+  }
+  return new File([outBytes], entry.name.split('/').pop() || 'audio.wav');
+}
+
+const zipBox = document.getElementById('zipBox');
+const zipTitle = document.getElementById('zipTitle');
+const zipSelect = document.getElementById('zipSelect');
+
+zipSelect.addEventListener('change', async () => {
+  const entry = lastZipEntries[Number(zipSelect.value)];
+  if (!entry) return;
+  try {
+    const f = await readZipEntryAsFile(entry);
+    setAudioFile(f, true, true);
+  } catch (err) {
+    statusEl.textContent = 'ZIP error: ' + err.message;
+  }
+});
+
+async function setAudioFile(file, autoAnalyze = false, keepZipBox = false) {
+  if (!keepZipBox) zipBox.style.display = 'none';
+  let targetFile = file;
+  if (file.name && file.name.toLowerCase().endsWith('.zip')) {
+    statusEl.textContent = `Opening ${file.name}...`;
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      lastZipEntries = listAudioInZip(buf);
+      if (!lastZipEntries.length) throw new Error('No .wav/.mp3/.ogg/.m4a files found inside this ZIP.');
+
+      zipTitle.textContent = `Files inside ${file.name} (${lastZipEntries.length} audio clip${lastZipEntries.length > 1 ? 's' : ''}):`;
+      zipSelect.innerHTML = '';
+      lastZipEntries.slice(0, 200).forEach((e, i) => {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = `${e.name} (${(Math.max(e.uncompSize, e.compSize) / 1024).toFixed(0)} KB)`;
+        zipSelect.appendChild(opt);
+      });
+      zipBox.style.display = 'block';
+      targetFile = await readZipEntryAsFile(lastZipEntries[0]);
+    } catch (err) {
+      statusEl.textContent = 'ZIP error: ' + err.message;
+      return;
+    }
+  }
+  currentBlob = targetFile;
+  audioPlayer.src = URL.createObjectURL(targetFile);
   audioPlayer.style.display = 'block';
-  predictBtn.disabled = !session;
+  predictBtn.disabled = false;
   warnBox.style.display = 'none';
-  statusEl.textContent = `Loaded: ${file.name || 'audio.wav'} (${(file.size / 1024).toFixed(1)} KB)`;
+  statusEl.textContent = `Loaded: ${targetFile.name || 'audio.wav'} (${(targetFile.size / 1024).toFixed(1)} KB)`;
+  if (autoAnalyze) analyzeCurrent();
 }
 
 function encodeWAV(samples, sampleRate) {
-  const buffer = new ArrayBuffer(44 + samples.length * 2);
-  const view = new DataView(buffer);
+  const buffer = new ArrayBuffer(44 + samples.length * 2), view = new DataView(buffer);
   const writeStr = (o, s) => { for (let i = 0; i < s.length; i++) view.setUint8(o + i, s.charCodeAt(i)); };
   writeStr(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true);
   writeStr(8, 'WAVE'); writeStr(12, 'fmt '); view.setUint32(16, 16, true);
@@ -292,7 +811,7 @@ recBtn.addEventListener('click', async () => {
       meterWrap.style.display = 'block';
       recBtn.classList.add('recording');
       recBtn.textContent = '■ Stop Recording';
-      statusEl.textContent = 'Recording... speak clearly for 2-4 seconds, then click Stop.';
+      statusEl.textContent = 'Listening... speak naturally for 2–4 seconds, then click Stop.';
     } catch (err) {
       statusEl.textContent = 'Microphone error: ' + err.message;
     }
@@ -310,28 +829,38 @@ recBtn.addEventListener('click', async () => {
     const merged = new Float32Array(total);
     let offset = 0;
     for (const c of pcmChunks) { merged.set(c, offset); offset += c.length; }
-    setAudioFile(new File([encodeWAV(merged, recSampleRate)], 'mic_recording.wav', { type: 'audio/wav' }));
-    if (session) predictBtn.click();
+    setAudioFile(new File([encodeWAV(merged, recSampleRate)], 'mic_recording.wav', { type: 'audio/wav' }), true);
   }
 });
 
-async function runSample(emo, relPath) {
-  statusEl.textContent = `Loading unseen "${emo}" sample...`;
+async function runSample(emo) {
+  statusEl.textContent = `Loading "${emo}" sample...`;
   try {
-    const res = await fetch('./' + relPath);
-    if (!res.ok) throw new Error('Sample file missing');
-    const blob = await res.blob();
-    setAudioFile(new File([blob], `${emo}.wav`, { type: 'audio/wav' }));
-    if (session) predictBtn.click();
+    let blob;
+    if (window.SER_SAMPLES_B64 && window.SER_SAMPLES_B64[emo]) {
+      blob = new Blob([b64ToUint8(window.SER_SAMPLES_B64[emo])], { type: 'audio/wav' });
+    } else {
+      const res = await fetch(`./samples/${emo}.wav`);
+      if (!res.ok) throw new Error('Sample file not found.');
+      blob = await res.blob();
+    }
+    setAudioFile(new File([blob], `${emo}.wav`, { type: 'audio/wav' }), true);
   } catch (err) {
     statusEl.textContent = 'Error: ' + err.message;
   }
 }
 
-predictBtn.addEventListener('click', async () => {
-  if (!currentBlob || !session) return;
+predictBtn.addEventListener('click', analyzeCurrent);
+
+async function analyzeCurrent() {
+  if (!currentBlob) return;
   predictBtn.disabled = true;
-  statusEl.textContent = 'Decoding audio, extracting MFCCs, running ONNX in browser...';
+  if (!session) {
+    statusEl.textContent = 'Finishing model load, analyzing right after...';
+    const ok = await readyPromise;
+    if (!ok) { predictBtn.disabled = false; return; }
+  }
+  statusEl.textContent = 'Analyzing voice tone...';
   try {
     const decCtx = new (window.AudioContext || window.webkitAudioContext)();
     const arrBuf = await currentBlob.arrayBuffer();
@@ -342,25 +871,24 @@ predictBtn.addEventListener('click', async () => {
     const { yTrim, stats } = trimSpeechAdaptive(y22k);
 
     const warnings = [];
-    if (stats.is_silent > 0.5) warnings.push('Audio is nearly silent — check file or microphone.');
-    else if (stats.trimmed_duration_sec < 0.6) warnings.push('Very short speech (<0.6s) — 2–5s works best.');
+    if (stats.is_silent > 0.5) warnings.push('Audio is nearly silent — check your file or microphone.');
+    else if (stats.trimmed_duration_sec < 0.6) warnings.push('Very short speech detected (<0.6s) — 2–5s works best.');
     else if (stats.snr_est_db < 9.0) warnings.push('High background noise detected.');
 
     const windows = makeWindows(yTrim, 2.5, 1.25);
     const weights = windows.map(w => {
-      let sq = 0;
-      for (let i = 0; i < w.length; i++) sq += w[i] * w[i];
+      let sq = 0; for (let i = 0; i < w.length; i++) sq += w[i] * w[i];
       return Math.max(1e-4, Math.sqrt(sq / w.length));
     });
     const wSum = weights.reduce((a, b) => a + b, 0);
 
-    const numClasses = meta.classes.length;
+    const numClasses = classes.length;
     const avgProbs = new Float32Array(numClasses);
-    let firstMfcc = null;
+    let firstFeat = null;
 
     for (let i = 0; i < windows.length; i++) {
-      const feat = extractV3MfccTensor(windows[i]);
-      if (i === 0) firstMfcc = feat;
+      const feat = extractFeatures(windows[i]);
+      if (i === 0) firstFeat = feat;
       const tensor = new ort.Tensor('float32', feat, [1, 3, N_MFCC, TARGET_FRAMES]);
       const out = await session.run({ mfcc: tensor });
       const probs = out.probs.data;
@@ -368,26 +896,37 @@ predictBtn.addEventListener('click', async () => {
       for (let c = 0; c < numClasses; c++) avgProbs[c] += probs[c] * w;
     }
 
-    const pairs = meta.classes.map((c, idx) => [c, avgProbs[idx]]).sort((a, b) => b[1] - a[1]);
+    const pairs = classes.map((c, idx) => [c, avgProbs[idx]]).sort((a, b) => b[1] - a[1]);
     renderResult(pairs, warnings);
     drawWaveform(yTrim);
-    drawMfcc(firstMfcc);
+    drawToneMap(firstFeat);
     document.getElementById('plotCard').style.display = 'block';
-
-    statusEl.textContent = `Done in browser (${windows.length} window(s), speech ${stats.trimmed_duration_sec.toFixed(2)}s, est SNR ${stats.snr_est_db.toFixed(1)} dB).`;
+    statusEl.textContent = `Analyzed ${stats.trimmed_duration_sec.toFixed(1)}s of speech.`;
   } catch (err) {
     statusEl.textContent = 'Error: ' + err.message;
   } finally {
     predictBtn.disabled = false;
   }
-});
+}
 
 function renderResult(pairs, warnings) {
   const [topEmo, topP] = pairs[0];
+  const color = COLORS[topEmo] || '#e27c39';
+
+  renderFaceSVG(topEmo);
+  const faceWrap = document.getElementById('faceWrap');
+  faceWrap.classList.remove('pop');
+  void faceWrap.offsetWidth;
+  faceWrap.classList.add('pop');
+
+  const faceHero = document.getElementById('faceHero');
+  faceHero.style.borderColor = color;
+  faceHero.style.boxShadow = `0 8px 26px ${color}24`;
+
   const topEl = document.getElementById('topEmotion');
   topEl.textContent = topEmo;
-  topEl.style.color = COLORS[topEmo] || '#f8fafc';
-  document.getElementById('topConf').textContent = `${(topP * 100).toFixed(1)}%`;
+  topEl.style.color = color;
+  document.getElementById('topConf').innerHTML = `<strong>${(topP * 100).toFixed(1)}%</strong> match`;
 
   if (warnings.length) {
     warnBox.textContent = '⚠ ' + warnings.join(' ');
@@ -400,7 +939,7 @@ function renderResult(pairs, warnings) {
   bars.innerHTML = '';
   for (const [emo, p] of pairs) {
     const pct = (p * 100).toFixed(1);
-    const col = COLORS[emo] || '#38bdf8';
+    const col = COLORS[emo] || '#e27c39';
     bars.innerHTML += `
       <div class="bar-item">
         <div class="bar-head"><span>${emo}</span><span>${pct}%</span></div>
@@ -410,49 +949,69 @@ function renderResult(pairs, warnings) {
 }
 
 function drawWaveform(y) {
-  const canvas = document.getElementById('waveCanvas');
-  const ctx = canvas.getContext('2d');
+  const canvas = document.getElementById('waveCanvas'), ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = '#1e293b';
-  ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, H * 0.25); ctx.lineTo(W, H * 0.25);
+  ctx.moveTo(0, H * 0.5); ctx.lineTo(W, H * 0.5);
+  ctx.moveTo(0, H * 0.75); ctx.lineTo(W, H * 0.75);
+  ctx.stroke();
 
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 1.5;
+  // Classic acoustic research waveform blue
+  ctx.strokeStyle = '#2563eb';
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
   const step = Math.max(1, Math.floor(y.length / W));
   for (let x = 0; x < W; x++) {
     const i = Math.min(y.length - 1, x * step);
     const py = (1 - y[i]) * 0.5 * H;
-    if (x === 0) ctx.moveTo(x, py);
-    else ctx.lineTo(x, py);
+    if (x === 0) ctx.moveTo(x, py); else ctx.lineTo(x, py);
   }
   ctx.stroke();
 }
 
-function drawMfcc(feat) {
-  const canvas = document.getElementById('mfccCanvas');
-  const ctx = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
-  const img = ctx.createImageData(W, H);
+// Realistic Inferno/Magma-style scientific acoustic spectrogram colormap
+function magmaColor(t) {
+  const stops = [
+    [0.00, [13, 8, 41]],
+    [0.25, [86, 20, 125]],
+    [0.50, [182, 54, 121]],
+    [0.75, [241, 118, 36]],
+    [1.00, [252, 253, 191]],
+  ];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [t0, c0] = stops[i], [t1, c1] = stops[i + 1];
+    if (t <= t1) {
+      const u = (t - t0) / (t1 - t0);
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * u),
+        Math.round(c0[1] + (c1[1] - c0[1]) * u),
+        Math.round(c0[2] + (c1[2] - c0[2]) * u),
+      ];
+    }
+  }
+  return [252, 253, 191];
+}
+
+function drawToneMap(feat) {
+  const canvas = document.getElementById('mfccCanvas'), ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height, img = ctx.createImageData(W, H);
   for (let y = 0; y < H; y++) {
     const bin = Math.min(N_MFCC - 1, Math.floor(((H - 1 - y) / H) * N_MFCC));
     for (let x = 0; x < W; x++) {
       const t = Math.min(TARGET_FRAMES - 1, Math.floor((x / W) * TARGET_FRAMES));
       const v = Math.max(-3, Math.min(3, feat[bin * TARGET_FRAMES + t]));
-      const norm = (v + 3) / 6; // 0..1 coolwarm-ish palette
-      const r = Math.round(norm > 0.5 ? 240 : 40 + norm * 300);
-      const g = Math.round(norm < 0.5 ? 90 + norm * 250 : 215 - (norm - 0.5) * 280);
-      const b = Math.round(norm < 0.5 ? 235 : 235 - (norm - 0.5) * 380);
+      const norm = (v + 3) / 6;
+      const [r, g, b] = magmaColor(norm);
       const idx = (y * W + x) * 4;
       img.data[idx] = r; img.data[idx + 1] = g; img.data[idx + 2] = b; img.data[idx + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
 }
-
-init();
 </script>
 </body>
 </html>
